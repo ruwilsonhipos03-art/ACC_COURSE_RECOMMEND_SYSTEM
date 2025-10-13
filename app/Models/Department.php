@@ -14,5 +14,10 @@ class Department extends Model
 
     protected $fillable = [
         'department_name',
+        'office_id',
     ];
+    public function office()
+    {
+        return $this->belongsTo(Office::class);
+    }
 }

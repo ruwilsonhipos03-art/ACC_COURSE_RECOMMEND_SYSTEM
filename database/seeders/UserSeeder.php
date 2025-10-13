@@ -36,17 +36,5 @@ class UserSeeder extends Seeder
             'password' => Hash::make('student123'),
             'role' => 'student',
         ]);
-
-        // Instructor
-        User::create([
-            'first_name' => 'Instructor',
-            'middle_name' => 'Middle',
-            'last_name' => 'Last',
-            'extension_name' => 'Ext',
-            'username' => 'instructor',
-            'email' => 'instructor@example.com',
-            'password' => Hash::make('instructor123'),
-            'role' => 'instructor',
-        ]);
     }
 }

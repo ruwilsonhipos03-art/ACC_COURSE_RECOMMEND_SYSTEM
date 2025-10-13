@@ -15,6 +15,11 @@ return new class extends Migration
             $table->id();
             $table->string('student_number')->unique();
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->string('exam_type')->default('Entrance');
+            $table->string('program')->nullable();
+            $table->string('exam_code')->nullable();
+            $table->date('exam_date')->nullable();
+            $table->time('exam_time')->nullable();
             $table->timestamps();
         });
     }

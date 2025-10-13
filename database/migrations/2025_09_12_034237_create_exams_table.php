@@ -16,7 +16,10 @@ return new class extends Migration
             $table->foreignId('exam_schedule_id')->constrained('exam_schedules')->onDelete('cascade');
             $table->string('exam_type'); // e.g., Entrance, Placement
             $table->foreignId('program_id')->constrained('programs')->onDelete('cascade')->nullable();
-            $table->foreignId('instructor_id')->constrained('instructors')->onDelete('cascade')->nullable();
+            $table->text('ocr_text')->nullable();
+            $table->string('image_path')->nullable();
+            $table->string('debug_file_path')->nullable();
+
             $table->timestamps();
         });
     }

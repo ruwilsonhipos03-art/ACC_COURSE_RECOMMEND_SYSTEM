@@ -28,4 +28,8 @@ class ExamSchedule extends Model
     {
         return $this->hasMany(StudentExamSchedule::class, 'schedule_id');
     }
+    public function exams()
+    {
+        return $this->hasMany(Exam::class);
+    }
 }

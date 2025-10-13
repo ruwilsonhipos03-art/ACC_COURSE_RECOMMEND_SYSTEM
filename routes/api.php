@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\InstructorController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\UserController;
@@ -15,6 +16,8 @@ use App\Http\Controllers\OmrController;
 
 use App\Http\Controllers\ExamSubjectController;
 use App\Http\Controllers\ExamController;
+use App\Http\Controllers\ProgramController;
+
 /*
 |--------------------------------------------------------------------------
 | API Routes
@@ -40,6 +43,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('/offices', OfficeController::class);
         Route::apiResource('/instructors', InstructorController::class);
         Route::apiResource('/users', UserController::class);
+        Route::apiResource('/departments', DepartmentController::class);
+        Route::apiResource('/programs', ProgramController::class);
     });
 
     Route::prefix('instructor')->group(function () {
@@ -51,6 +56,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('/subjects', SubjectController::class);
         Route::apiResource('/exam-subjects', ExamSubjectController::class);
         Route::apiResource('/exams', ExamController::class);
+        Route::get('/exams/{id}/image', [ExamController::class, 'getImage']);
     });
 
     Route::prefix('student')->group(function () {

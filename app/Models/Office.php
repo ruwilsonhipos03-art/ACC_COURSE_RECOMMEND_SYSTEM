@@ -15,4 +15,9 @@ class Office extends Model
     protected $fillable = [
         'office_name',
     ];
+
+    public function departments()
+    {
+        return $this->hasMany(Department::class);
+    }
 }

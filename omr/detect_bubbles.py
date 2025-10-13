@@ -93,7 +93,7 @@ def detect_bubble_grid(img, filename):
     print(f"Processed {total_bubbles} bubbles (expected {cols*rows*choices})", file=sys.stderr)
 
     # ✅ Save debug image
-    debug_folder = os.path.join(os.getcwd(), "storage", "app", "public", "debug")
+    debug_folder = os.path.join(os.getcwd(), "storage", "debug")
     os.makedirs(debug_folder, exist_ok=True)
     debug_path = os.path.join(debug_folder, f"debug_{filename}")
     cv2.imwrite(debug_path, debug_img)

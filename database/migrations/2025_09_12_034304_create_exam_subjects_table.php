@@ -15,6 +15,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('exam_id')->constrained('exams')->onDelete('cascade');
             $table->foreignId('subject_id')->constrained('subjects')->onDelete('cascade');
+            $table->integer('start_number');
+            $table->integer('end_number');
             $table->integer('total_items');
             $table->timestamps();
         });

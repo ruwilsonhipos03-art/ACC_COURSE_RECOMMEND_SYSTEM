@@ -13,10 +13,10 @@ class ExamSubjectController extends Controller
      */
     public function index()
     {
-        $examSubjects = ExamSubject::with(['exam', 'subject'])->get(); // eager load
-
+        $examSubjects = ExamSubject::with(['exam', 'subject'])->get();
         return ExamSubjectResource::collection($examSubjects);
     }
+
     /**
      * Store a new exam subject
      */
@@ -25,8 +25,11 @@ class ExamSubjectController extends Controller
         $validated = $request->validate([
             'exam_id'     => 'required|exists:exams,id',
             'subject_id'  => 'required|exists:subjects,id',
-            'total_items' => 'required|integer|min:1',
+            'start_number' => 'required|integer|min:1',
+            'end_number'  => 'required|integer|min:1|gte:start_number',
         ]);
+
+        $validated['total_items'] = $validated['end_number'] - $validated['start_number'] + 1;
 
         $examSubject = ExamSubject::create($validated);
 
@@ -41,8 +44,11 @@ class ExamSubjectController extends Controller
         $validated = $request->validate([
             'exam_id'     => 'required|exists:exams,id',
             'subject_id'  => 'required|exists:subjects,id',
-            'total_items' => 'required|integer|min:1',
+            'start_number' => 'required|integer|min:1',
+            'end_number'  => 'required|integer|min:1|gte:start_number',
         ]);
+
+        $validated['total_items'] = $validated['end_number'] - $validated['start_number'] + 1;
 
         $examSubject = ExamSubject::findOrFail($id);
         $examSubject->update($validated);

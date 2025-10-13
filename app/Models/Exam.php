@@ -5,9 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-/**
- * @mixin IdeHelperExam
- */
 class Exam extends Model
 {
     use HasFactory;
@@ -16,18 +13,16 @@ class Exam extends Model
         'exam_schedule_id',
         'exam_type',
         'program_id',
-        'instructor_id',
+        'image_path',
+        'debug_file_path',
     ];
-    public function examSchedule()
-    {
-        return $this->belongsTo(ExamSchedule::class);
-    }
+
     public function program()
     {
         return $this->belongsTo(Program::class);
     }
-    public function instructor()
+    public function examSchedule()
     {
-        return $this->belongsTo(Instructor::class);
+        return $this->belongsTo(ExamSchedule::class, 'exam_schedule_id');
     }
 }
