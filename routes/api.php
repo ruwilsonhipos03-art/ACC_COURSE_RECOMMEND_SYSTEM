@@ -13,10 +13,12 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StudentListController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\OmrController;
+use App\Http\Controllers\AnswerSheetController;
 
 use App\Http\Controllers\ExamSubjectController;
 use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ProgramController;
+use Whoops\Run;
 
 /*
 |--------------------------------------------------------------------------
@@ -48,8 +50,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::prefix('instructor')->group(function () {
-        Route::get('/students-list/{id}/print', [StudentListController::class, 'printBubbleSheet']);
-        Route::get('/students-list/print-all', [StudentListController::class, 'printAll']);
+        Route::get('answer-sheets/generate', [AnswerSheetController::class, 'generate']);
         Route::post('/detect-answers', [OmrController::class, 'detectAnswers']);
         Route::apiResource('/students-list', StudentListController::class);
         Route::apiResource('/exam-schedules', ExamScheduleController::class);

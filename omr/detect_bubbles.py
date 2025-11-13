@@ -6,105 +6,169 @@ import json
 import traceback
 
 def detect_bubble_grid(img, filename):
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    try:
+        # rotate if needed
+        img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-    # Crop answer sheet area
-    h, w = gray.shape
-    top = int(h * 0.245)     # below header
-    bottom = int(h * 0.76)   # above signature
-    left = int(w * 0.12)     # left margin
-    right = int(w * 0.925)   # right margin
-    roi = gray[top:bottom, left:right]
+        blur = cv2.GaussianBlur(gray, (5, 5), 0)
+        thresh = cv2.adaptiveThreshold(
+            blur, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 21, 10
+        )
 
-    roi_h, roi_w = roi.shape
-    cols, rows, choices = 4, 25, 5
-    col_width = roi_w // cols
-    row_height = roi_h // rows
+        contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours = sorted(contours, key=cv2.contourArea, reverse=True)
 
-    # ✅ Parameters to adjust
-    FILL_THRESHOLD = 200
-    shrink_y_factor = 0.13    # shrink vertically
-    shrink_x_factor = 0.1     # shrink horizontally
-    col_gap_factor = 0.03     # spacing between columns
+        # Detect main grid
+        grid_bbox = None
+        for c in contours:
+            peri = cv2.arcLength(c, True)
+            approx = cv2.approxPolyDP(c, 0.02 * peri, True)
+            if len(approx) == 4:
+                xg, yg, wg, hg = cv2.boundingRect(approx)
+                area = wg * hg
+                if area > 0.02 * gray.shape[0] * gray.shape[1]:
+                    grid_bbox = (xg, yg, wg, hg)
+                    break
 
-    results = []
-    debug_img = img.copy()
-    total_bubbles = 0
+        if grid_bbox is None:
+            h_full, w_full = gray.shape
+            xg = int(w_full * 0.08)
+            yg = int(h_full * 0.25)
+            wg = int(w_full * 0.82)
+            hg = int(h_full * 0.55)
+            grid_bbox = (xg, yg, wg, hg)
 
-    for col in range(cols):
-        cx1 = left + col * col_width
-        cx2 = left + (col + 1) * col_width
+        xg, yg, wg, hg = grid_bbox
+        debug_img = img.copy()
 
-        # apply column gap
-        gap = int(col_gap_factor * col_width)
-        cx1 += gap
-        cx2 -= gap
+        cols, rows, choices = 4, 25, 5
+        col_width = wg / cols
+        row_height = hg / rows
 
-        # shrink horizontally
-        cx1 += int(shrink_x_factor * col_width)
-        cx2 -= int(shrink_x_factor * col_width)
+        green_boxes = []  # store all green squares for each question
 
-        for row in range(rows):
-            y1 = top + row * row_height
-            y2 = top + (row + 1) * row_height
+        # Detect green boxes per column
+        for col in range(cols):
+            col_x1 = xg + int(col * col_width)
+            col_x2 = xg + int((col + 1) * col_width)
+            col_w = col_x2 - col_x1
+            col_gray = gray[yg:yg+hg, col_x1:col_x2]
 
-            # shrink vertically
-            shrink_y = int(shrink_y_factor * row_height)
-            y1 += shrink_y
-            y2 -= shrink_y
+            approx_bubble_w = max(6, int((col_w / choices) * 0.9))
 
-            opt_width = (cx2 - cx1) // choices
-            darkness = []
+            # Detect bubbles function
+            def detect_bubbles_in_rect(sub_gray, approx_bubble_diameter):
+                loc_blur = cv2.GaussianBlur(sub_gray, (5,5), 0)
+                loc_thresh = cv2.adaptiveThreshold(
+                    loc_blur, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 15, 6
+                )
+                kern = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3,3))
+                loc_closed = cv2.morphologyEx(loc_thresh, cv2.MORPH_CLOSE, kern, iterations=2)
 
-            for opt in range(choices):
-                ox1 = cx1 + opt * opt_width
-                ox2 = cx1 + (opt + 1) * opt_width
+                cnts, _ = cv2.findContours(loc_closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                candidates = []
+                for c in cnts:
+                    bx, by, bw, bh = cv2.boundingRect(c)
+                    min_d = max(4, int(approx_bubble_diameter * 0.5))
+                    max_d = max(6, int(approx_bubble_diameter * 2.2))
+                    if min_d <= bw <= max_d and min_d <= bh <= max_d and bw*bh > 10:
+                        cx = bx + bw // 2
+                        cy = by + bh // 2
+                        candidates.append((cx, cy, bw, bh, bx, by, bx + bw, by + bh))
+                return candidates
 
-                # shrink inside each option box
-                shrink_x = int(shrink_x_factor * opt_width)
-                ox1 += shrink_x
-                ox2 -= shrink_x
+            candidates = detect_bubbles_in_rect(col_gray, approx_bubble_w)
+            candidates_full = [(cx + col_x1, cy + yg, bw, bh, x1 + col_x1, y1 + yg, x2 + col_x1, y2 + yg)
+                               for (cx, cy, bw, bh, x1, y1, x2, y2) in candidates]
 
-                bubble_roi = gray[y1:y2, ox1:ox2]
-                mean_intensity = np.mean(bubble_roi)
-                darkness.append((mean_intensity, (ox1, y1, ox2, y2)))
+            # If detection failed, fallback grid
+            if len(candidates_full) < rows * choices * 0.6:
+                for row in range(rows):
+                    y1 = yg + int(row * row_height)
+                    y2 = yg + int((row + 1) * row_height)
+                    opt_w = col_w / choices
+                    for opt in range(choices):
+                        ox1 = int(col_x1 + opt * opt_w)
+                        ox2 = int(col_x1 + (opt + 1) * opt_w)
+                        green_boxes.append((ox1, y1, ox2, y2, row, opt, col))
+                continue
 
-                # ✅ Draw green box for all bubbles
-                cv2.rectangle(debug_img, (ox1, y1), (ox2, y2), (0, 255, 0), 1)
-                total_bubbles += 1
+            # Sort and group into rows
+            candidates_full.sort(key=lambda c: c[1])
+            rows_groups = []
+            current_group = [candidates_full[0]]
+            for cand in candidates_full[1:]:
+                prev_mean_y = np.mean([c[1] for c in current_group])
+                if abs(cand[1] - prev_mean_y) <= max(8, row_height * 0.4):
+                    current_group.append(cand)
+                else:
+                    rows_groups.append(current_group)
+                    current_group = [cand]
+            rows_groups.append(current_group)
 
-            # ✅ Find darkest bubble
-            chosen = min(darkness, key=lambda x: x[0])
-            if chosen[0] < FILL_THRESHOLD:
-                (bx1, by1, bx2, by2) = chosen[1]
-                cx, cy = (bx1 + bx2) // 2, (by1 + by2) // 2
-                cv2.circle(debug_img, (cx, cy), 8, (0, 0, 255), 2)
+            while len(rows_groups) > rows:
+                gaps = [(i, abs(np.mean([c[1] for c in rows_groups[i+1]]) - np.mean([c[1] for c in rows_groups[i]]))) for i in range(len(rows_groups)-1)]
+                merge_idx = min(gaps, key=lambda x: x[1])[0]
+                rows_groups[merge_idx] = rows_groups[merge_idx] + rows_groups.pop(merge_idx+1)
+            while len(rows_groups) < rows:
+                spans = [max([c[1] for c in g]) - min([c[1] for c in g]) for g in rows_groups]
+                split_idx = int(np.argmax(spans))
+                group = rows_groups.pop(split_idx)
+                group = sorted(group, key=lambda c: c[0])
+                mid = len(group)//2
+                rows_groups.insert(split_idx, group[:mid])
+                rows_groups.insert(split_idx+1, group[mid:])
 
-                q_num = row + 1 + col * rows   # 1..100
-                opt_letter = chr(65 + darkness.index(chosen))  # A–E
-                results.append({"question": q_num, "answer": opt_letter})
+            # Append all detected boxes as green boxes
+            for r_idx, group in enumerate(rows_groups[:rows]):
+                group_sorted = sorted(group, key=lambda c: c[0])
+                for opt_idx, sel in enumerate(group_sorted[:choices]):
+                    sx1, sy1, sx2, sy2 = sel[4], sel[5], sel[6], sel[7]
+                    green_boxes.append((sx1, sy1, sx2, sy2, r_idx, opt_idx, col))
+                    cv2.rectangle(debug_img, (sx1, sy1), (sx2, sy2), (0,255,0), 2)
 
-                cv2.putText(debug_img, f"{q_num}{opt_letter}",
-                            (bx1, by1 - 5),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.4,
-                            (0, 0, 255), 1)
+        # ✅ Now process green boxes to pick darkest per question
+        questions_dict = {}
+        for (sx1, sy1, sx2, sy2, r_idx, opt_idx, col) in green_boxes:
+            q_num = r_idx + 1 + col * rows
+            roi_box = gray[sy1:sy2, sx1:sx2]
+            mean_intensity = np.mean(roi_box) if roi_box.size > 0 else 255
+            if q_num not in questions_dict:
+                questions_dict[q_num] = []
+            questions_dict[q_num].append({
+                "opt_idx": opt_idx,
+                "coords": (sx1, sy1, sx2, sy2),
+                "mean_intensity": mean_intensity
+            })
 
-    # ✅ Send debug info to stderr (Laravel ignores it)
-    print(f"Processed {total_bubbles} bubbles (expected {cols*rows*choices})", file=sys.stderr)
+        results = []
+        for q_num, opts in questions_dict.items():
+            darkest = min(opts, key=lambda x: x["mean_intensity"])
+            sx1, sy1, sx2, sy2 = darkest["coords"]
+            results.append({"question": q_num, "answer": chr(65 + darkest["opt_idx"])})
+            cx, cy = (sx1 + sx2)//2, (sy1 + sy2)//2
+            cv2.circle(debug_img, (cx, cy), 6, (0,0,255), 2)
 
-    # ✅ Save debug image
-    debug_folder = os.path.join(os.getcwd(), "storage", "debug")
-    os.makedirs(debug_folder, exist_ok=True)
-    debug_path = os.path.join(debug_folder, f"debug_{filename}")
-    cv2.imwrite(debug_path, debug_img)
+        # Save debug image
+        project_root = os.path.abspath(os.path.join(os.getcwd(), os.pardir))
+        debug_folder = os.path.join(project_root, "public", "storage", "debug")
+        os.makedirs(debug_folder, exist_ok=True)
 
-    return {"file": filename, "answers": results, "debug": debug_path}
+        debug_filename = "debug_" + filename
+        debug_path = os.path.join(debug_folder, debug_filename)
+        cv2.imwrite(debug_path, debug_img)
 
+        relative_debug_path = os.path.join("debug", debug_filename)
+
+        return {"file": filename, "answers": results, "debug": relative_debug_path}
+
+    except Exception as e:
+        traceback.print_exc()
+        return {"error": str(e)}
 
 def main():
     try:
-        base_folder = os.path.join(os.getcwd(), "storage", "app", "public", "exams")
-
         if len(sys.argv) > 1:
             img_path = sys.argv[1]
             img = cv2.imread(img_path)
@@ -113,26 +177,15 @@ def main():
                 return
             filename = os.path.basename(img_path)
             result = detect_bubble_grid(img, filename)
-            print(json.dumps(result))   # ✅ JSON only
+            if "debug" in result:
+                result["debug"] = result["debug"].replace("\\", "/")
+            print(json.dumps(result))
         else:
-            all_results = []
-            for fname in os.listdir(base_folder):
-                if fname.lower().endswith((".png", ".jpg", ".jpeg")):
-                    path = os.path.join(base_folder, fname)
-                    img = cv2.imread(path)
-                    if img is not None:
-                        all_results.append(detect_bubble_grid(img, fname))
-
-            print(json.dumps({"batch_results": all_results}))  # ✅ JSON only
-
+            print(json.dumps({"error": "No image provided"}))
     except Exception as e:
-        error_info = {
-            "error": str(e),
-            "traceback": traceback.format_exc()
-        }
+        error_info = {"error": str(e), "traceback": traceback.format_exc()}
         print(json.dumps(error_info))
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()

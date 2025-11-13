@@ -95,49 +95,4 @@ class StudentListController extends Controller
 
         return response()->json(['message' => 'Student deleted'], 200);
     }
-
-    /**
-     * Print bubble sheet (PDF + QR Code)
-     */
-    public function printBubbleSheet($id)
-    {
-        $student = Student::with('user')->findOrFail($id);
-
-        // QR payload
-        $qrData = "{$student->student_number} | {$student->user->last_name}, {$student->user->first_name} | {$student->exam_type} | {$student->program}";
-        $qrCode = base64_encode(QrCode::format('png')->size(120)->generate($qrData));
-
-        // Load the Blade view
-        $pdf = Pdf::loadView('pdf.bubble_sheet', compact('student', 'qrCode'))
-            ->setPaper('A4', 'portrait');
-
-        return $pdf->download("bubble_sheet_{$student->registration_code}.pdf");
-    }
-
-    public function printAll(Request $request)
-    {
-        $examType = $request->query('exam_type');
-        $program = $request->query('program');
-
-        // Fetch students with filters
-        $students = Student::with('user')
-            ->when($examType, fn($q) => $q->where('exam_type', $examType))
-            ->when($program, fn($q) => $q->where('program', $program))
-            ->get();
-
-        // Generate QR code for each student
-        foreach ($students as $student) {
-            $student->qrCode = base64_encode(
-                QrCode::format('png')->size(90)->generate(
-                    "{$student->student_number} | {$student->user->last_name}, {$student->user->first_name}"
-                )
-            );
-        }
-
-        // Load Blade view
-        $pdf = Pdf::loadView('pdf.bubble_sheet_all', compact('students'))
-            ->setPaper('A4', 'portrait');
-
-        return $pdf->download('bubble_sheets_all.pdf');
-    }
 }

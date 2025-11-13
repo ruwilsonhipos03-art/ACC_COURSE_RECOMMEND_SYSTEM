@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Exam;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
 
 class OmrController extends Controller
 {
@@ -21,38 +22,33 @@ class OmrController extends Controller
         }
 
         try {
-            $pythonScript = base_path('omr/detect_bubbles.py'); // path to your Python script
+            $pythonScript = base_path('omr/detect_bubbles.py');
             $examImagePath = storage_path('app/public/' . $exam->image_path);
 
-            // ✅ Capture stdout AND stderr from Python
-            $pythonPath = 'python3'; // or 'python' depending on your environment
-            $command = escapeshellcmd("$pythonPath $pythonScript $examImagePath") . " 2>&1";
-            $output = shell_exec($command);
+            // ✅ Use Symfony Process to capture stdout & stderr separately
+            $process = new Process(['python', $pythonScript, $examImagePath]);
+            $process->run();
 
-            // ✅ Log the raw Python output
-            \Log::info("Python output for exam {$exam->id}: " . $output);
+            $stdout = trim($process->getOutput());
+            $stderr = trim($process->getErrorOutput());
 
-            // 🧠 Clean Python output before decoding JSON
-            $jsonStart = strpos($output, '{');
-            if ($jsonStart !== false) {
-                $cleanJson = substr($output, $jsonStart);
-                $result = json_decode($cleanJson, true);
-            } else {
-                $result = null;
-            }
+            \Log::info("OMR stdout for exam {$exam->id}: " . $stdout);
+            \Log::info("OMR stderr for exam {$exam->id}: " . $stderr);
 
+            // ✅ Decode clean stdout (JSON)
+            $result = json_decode($stdout, true);
 
             if (!$result || isset($result['error'])) {
                 return response()->json([
                     'message' => 'Bubble detection failed.',
-                    'error' => $result['error'] ?? 'Unknown Python error',
-                    'raw_output' => $output,
+                    'error' => $result['error'] ?? 'Invalid JSON output',
+                    'stderr' => $stderr,
                 ], 500);
             }
 
-            // ✅ Save debug image path if returned
+            // ✅ Save debug image path if available
             if (isset($result['debug'])) {
-                $exam->debug_file_path = 'debug/' . basename($result['debug']);
+                $exam->debug_file_path = $result['debug']; // already relative to storage/
                 $exam->save();
             }
 

@@ -2,61 +2,151 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Bubble Sheet</title>
+    <title>Exam Answer Sheets</title>
     <style>
+        @page {
+            size: letter;
+            margin: 1cm;
+        }
+
         body {
             font-family: Arial, sans-serif;
-            font-size: 11px;
-            margin: 30px;
+            font-size: 10px;
+            margin: 0;
+            padding: 0;
         }
 
-        h1 { text-align: center; margin-bottom: 10px; }
-        h3 { text-align: center; margin: 15px 0; }
+        h1, h2 {
+            text-align: center;
+            margin: 5px 0;
+        }
 
+        .page-break {
+            page-break-after: always;
+        }
+
+        /* HEADER */
         .header {
+            position: relative;
+            margin-bottom: 10px;
+        }
+
+        /* Left QR */
+        .qr {
+            position: absolute;
+            left: 0;
+            top: 0;
+            text-align: center;
+        }
+
+        .qr img {
+            width: 100px;
+            height: 100px;
+        }
+
+        .qr-label {
+            font-size: 9px;
+            margin-top: 2px;
+        }
+
+        /* Right QR */
+        .qr_right {
+            position: absolute;
+            right: 0;
+            top: 0;
+            text-align: center;
+        }
+
+        .qr_right img {
+            width: 100px;
+            height: 100px;
+        }
+
+        /* Title stays centered between QR codes */
+        .title-section {
+            text-align: center;
+            margin: 0 auto;
+        }
+
+        /* Info fields */
+        .info-fields {
+            margin-top: 100px;
+            border: 1px solid #000;
+            padding: 6px;
+            font-size: 10px;
+        }
+
+        .info-row {
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
+            margin-bottom: 3px;
         }
-        .student-info { font-size: 12px; flex: 1; }
-        .qr { text-align: right; margin-top: -100px }
-        .qr img { width: 90px; }
 
-        /* 4-column layout */
-        .bubbles {
-            width: 100%;
-            margin-top: 10px;
-        }
-        .col {
-            width: 24%;       /* 4 columns */
-            float: left;
-            margin-right: 1%;
-        }
-        .col:last-child { margin-right: 0; }
-
-        .question { margin: 4px 0; white-space: nowrap; }
-        .qnum {
-            display: inline-block;
-            width: 22px;
+        .info-row label {
+            width: 200px;
             font-weight: bold;
         }
-        .options { display: inline-block; }
 
-        /* Bubble style */
+        .info-row input {
+            border: none;
+            border-bottom: 1px solid #000;
+            width: 180px;
+            height: 12px;
+            padding-bottom: 5px;
+        }
+
+        input[name="middle_initial"],
+        input[name="extension"] {
+            width: 40px;
+            text-align: center;
+        }
+
+        /* Bubble Section */
+        .bubbles {
+            border: 1px solid #000;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        .col {
+            width: 23%;
+            float: left;
+            margin-right: 2%;
+        }
+
+        .col:last-child { margin-right: 0; }
+
+        .question {
+            margin: 3px 0;
+            white-space: nowrap;
+        }
+
+        .qnum {
+            display: inline-block;
+            width: 20px;
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+
+        .options {
+            display: inline-block;
+            margin-top: 3px;
+            vertical-align: top;
+        }
+
         .bubble {
             display: inline-block;
             text-align: center;
             line-height: 16px;
-            width: 16px;
-            height: 16px;
+            width: 17px;
+            height: 17px;
             margin-right: 2px;
             border: 1px solid #000;
             border-radius: 50%;
-            font-size: 9px;
+            font-size: 11px;
             font-weight: bold;
         }
 
-        /* Clear floats after columns */
         .clearfix::after {
             content: "";
             display: table;
@@ -65,95 +155,73 @@
 
         /* Footer */
         .footer {
-            margin-top: 40px;
-        }
-        .bubbles {
-            border: 2px solid #000;   /* Black square border */
-            padding: 15px;            /* Space inside border */
-            margin-top: 15px;
+            margin-top: 20px;
+            text-align: left;
+            font-size: 9px;
         }
     </style>
 </head>
 <body>
-    <h1>College Exam Answer Sheet</h1>
+    @foreach($sheets as $sheet)
+        <!-- Header -->
+        <div class="header">
+            <div class="title-section">
+                <h1>College Entrance Exam Answer Sheet</h1>
+            </div>
 
-    <!-- Header -->
-    <div class="header">
-        <div class="student-info">
-            <strong>Name:</strong> {{ $student->user->last_name }}, {{ $student->user->first_name }} {{ $student->user->middle_name ?? '' }}<br>
-            <strong>Student No:</strong> {{ $student->student_number }}<br>
-            <strong>Exam Type:</strong> {{ $student->exam_type }}<br>
-            <strong>Program:</strong> {{ $student->program ?? 'N/A' }}<br></div>
-        <div class="qr">
-            <img src="data:image/png;base64,{{ $qrCode }}" alt="QR Code">
-        </div>
-    </div>
+            <div class="qr">
+                <img src="data:image/png;base64,{{ $sheet['sheetQr'] }}" alt="Sheet QR">
+                <div class="qr-label">Sheet Code</div>
+            </div>
 
-    <!-- Bubble Section -->
-    <h3>Answer Sheet</h3>
-    <div class="bubbles clearfix">
-        <div class="col">
-            @for ($i = 1; $i <= 25; $i++)
-                <div class="question">
-                    <div class="qnum">{{ $i }}.</div>
-                    <div class="options">
-                        <div class="bubble">A</div>
-                        <div class="bubble">B</div>
-                        <div class="bubble">C</div>
-                        <div class="bubble">D</div>
-                        <div class="bubble">E</div>
-                    </div>
-                </div>
-            @endfor
+            <div class="qr_right">
+                <img src="data:image/png;base64,{{ $sheet['examQr'] }}" alt="Exam QR">
+                <div class="qr-label">Exam Code</div>
+            </div>
         </div>
-        <div class="col">
-            @for ($i = 26; $i <= 50; $i++)
-                <div class="question">
-                    <div class="qnum">{{ $i }}.</div>
-                    <div class="options">
-                        <div class="bubble">A</div>
-                        <div class="bubble">B</div>
-                        <div class="bubble">C</div>
-                        <div class="bubble">D</div>
-                        <div class="bubble">E</div>
-                    </div>
-                </div>
-            @endfor
-        </div>
-        <div class="col">
-            @for ($i = 51; $i <= 75; $i++)
-                <div class="question">
-                    <div class="qnum">{{ $i }}.</div>
-                    <div class="options">
-                        <div class="bubble">A</div>
-                        <div class="bubble">B</div>
-                        <div class="bubble">C</div>
-                        <div class="bubble">D</div>
-                        <div class="bubble">E</div>
-                    </div>
-                </div>
-            @endfor
-        </div>
-        <div class="col">
-            @for ($i = 76; $i <= 100; $i++)
-                <div class="question">
-                    <div class="qnum">{{ $i }}.</div>
-                    <div class="options">
-                        <div class="bubble">A</div>
-                        <div class="bubble">B</div>
-                        <div class="bubble">C</div>
-                        <div class="bubble">D</div>
-                        <div class="bubble">E</div>
-                    </div>
-                </div>
-            @endfor
-        </div>
-    </div>
 
-    <!-- Footer -->
-    <div class="footer">
-        <p>Examinee's Signature: ______________________________ Date: ________________</p>
-        <p style="text-align:start; padding-left: 130px;">Signature over Printed Name</p>
-    </div>
+        <!-- Info fields -->
+        <div class="info-fields">
+            <div class="info-row">
+                <label>Last Name:</label> <input type="text" name="last_name">
+                <label>First Name:</label> <input type="text" name="first_name">
+                <label>Middle Initial:</label> <input type="text" name="middle_initial">
+                <label>Extension:</label> <input type="text" name="extension">
+            </div>
+            <div class="info-row">
+                <label>Date:</label> <input type="text" name="date" value="{{ now()->format('Y-m-d') }}">
+            </div>
+        </div>
+
+        <!-- Bubble grid -->
+        <h2 style="margin-top:5px;">Answer Sheet</h2>
+        <div class="bubbles clearfix">
+            @for ($col = 0; $col < 4; $col++)
+                <div class="col">
+                    @for ($i = 1 + ($col * 25); $i <= ($col + 1) * 25; $i++)
+                        <div class="question">
+                            <div class="qnum">{{ $i }}.</div>
+                            <div class="options">
+                                @foreach (['A','B','C','D','E'] as $opt)
+                                    <div class="bubble">{{ $opt }}</div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endfor
+                </div>
+            @endfor
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p>Examinee’s Signature: ______________________________ Date: ________________</p>
+            <p style="padding-left:110px;">Signature over Printed Name</p>
+        </div>
+
+        <!-- Add page break between sheets -->
+        @if(!$loop->last)
+            <div class="page-break"></div>
+        @endif
+    @endforeach
 </body>
 </html>
