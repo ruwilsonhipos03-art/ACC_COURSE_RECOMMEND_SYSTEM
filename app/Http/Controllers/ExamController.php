@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Exam;
 use Illuminate\Support\Facades\Storage;
+use App\Models\AnswerKey;
+use App\Models\ExamSubject;
 
 class ExamController extends Controller
 {
@@ -14,12 +16,8 @@ class ExamController extends Controller
         $exams = Exam::with(['program', 'examSchedule'])->get();
 
         $exams->transform(function ($exam) {
-            $exam->image_url = $exam->image_path
-                ? asset('storage/' . $exam->image_path)
-                : null;
-            $exam->answer_image_url = $exam->answer_image
-                ? asset($exam->answer_image)
-                : null;
+            $exam->image_url = $exam->image_path ? asset('storage/' . $exam->image_path) : null;
+            $exam->answer_image_url = $exam->answer_image ? asset($exam->answer_image) : null;
             return $exam;
         });
 
@@ -31,16 +29,13 @@ class ExamController extends Controller
     {
         $exam = Exam::with(['program', 'examSchedule'])->findOrFail($id);
 
-        $exam->image_url = $exam->image_path
-            ? asset('storage/' . $exam->image_path)
-            : null;
-        $exam->answer_image_url = $exam->answer_image
-            ? asset($exam->answer_image)
-            : null;
+        $exam->image_url = $exam->image_path ? asset('storage/' . $exam->image_path) : null;
+        $exam->answer_image_url = $exam->answer_image ? asset($exam->answer_image) : null;
 
         return response()->json($exam);
     }
 
+    // ✅ CREATE exam
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -62,16 +57,14 @@ class ExamController extends Controller
             'image_path' => $path,
         ]);
 
-        // ✅ If image exists, run detect_bubbles.py
+        // Run OMR if image exists
         if ($path) {
-            $debugPath = $this->runOMRScript($path);
-
-            \Log::info('Debug path returned: ' . ($debugPath ?? 'NULL'));
-
-            if ($debugPath) {
-                $exam->update(['debug_file_path' => $debugPath]);
-            } else {
-                \Log::error('Debug path not saved because Python returned null.');
+            $result = $this->runOMRScript($path);
+            if ($result) {
+                $exam->update([
+                    'debug_file_path' => $result['debug_file_path'],
+                    'detected_answers' => json_encode($result['detected_answers'])
+                ]);
             }
         }
 
@@ -85,9 +78,7 @@ class ExamController extends Controller
         ]);
     }
 
-
-
-    // ✅ UPDATE exam (auto runs detect_bubbles.py)
+    // ✅ UPDATE exam
     public function update(Request $request, $id)
     {
         $exam = Exam::findOrFail($id);
@@ -107,21 +98,22 @@ class ExamController extends Controller
             $path = $request->file('image')->store('exams', 'public');
         }
 
+        // Run OMR script if image exists
+        $result = null;
+        if ($path) {
+            $result = $this->runOMRScript($path);
+        }
+
         $exam->update([
             'exam_type' => $validated['exam_type'],
             'exam_schedule_id' => $validated['exam_schedule_id'],
             'program_id' => $validated['program_id'] ?? null,
             'image_path' => $path,
+            'debug_file_path' => $result['debug_file_path'] ?? $exam->debug_file_path,
+            'detected_answers' => isset($result['detected_answers'])
+                ? json_encode($result['detected_answers'])
+                : $exam->detected_answers,
         ]);
-
-        // ✅ Run detect_bubbles.py
-        if ($path) {
-            $debugPath = $this->runOMRScript($path);
-            if ($debugPath) {
-                $exam->update(['debug_file_path' => $debugPath]); // make sure the column name matches DB
-            }
-        }
-
 
         $exam->load(['program', 'examSchedule']);
         $exam->image_url = $path ? asset('storage/' . $path) : null;
@@ -152,9 +144,10 @@ class ExamController extends Controller
     }
 
     /**
-     * 🧠 Helper function: runs detect_bubbles.py and returns relative debug path if successful
+     * Helper function to run OMR script
+     * Returns array with 'debug_file_path' and 'detected_answers'
      */
-    private function runOMRScript(string $relativePath): ?string
+    private function runOMRScript(string $relativePath): ?array
     {
         $fullPath = storage_path('app/public/' . $relativePath);
         $pythonPath = base_path('omr/detect_bubbles.py');
@@ -175,13 +168,43 @@ class ExamController extends Controller
             return null;
         }
 
-        if (isset($decoded['debug'])) {
-            $debugPath = $decoded['debug']; // e.g., "debug/debug_example.jpg"
-            \Log::info('OMR debug path: ' . $debugPath);
-            return $debugPath; // Store directly in DB
+        if (!isset($decoded['debug']) || !isset($decoded['answers'])) {
+            \Log::error('OMR result missing required keys.');
+            return null;
         }
 
-        \Log::error('OMR debug key missing in Python output: ' . $jsonOutput);
-        return null;
+        return [
+            'debug_file_path' => $decoded['debug'],
+            'detected_answers' => $decoded['answers']
+        ];
+    }
+
+    // ✅ Generate answer keys for a given exam subject
+    public function generateAnswerKeys(ExamSubject $examSubject)
+    {
+        $exam = $examSubject->exam;
+
+        if (!$exam->detected_answers) {
+            return response()->json(['message' => 'No detected answers found'], 404);
+        }
+
+        $answers = json_decode($exam->detected_answers, true);
+
+        $start = $examSubject->start_number;
+        $end = $examSubject->end_number;
+
+        for ($q = $start; $q <= $end; $q++) {
+            AnswerKey::updateOrCreate(
+                [
+                    'exam_subject_id' => $examSubject->id,
+                    'question_number' => $q,
+                ],
+                [
+                    'correct_answer' => $answers[$q] ?? null
+                ]
+            );
+        }
+
+        return response()->json(['message' => 'Answer keys generated successfully']);
     }
 }

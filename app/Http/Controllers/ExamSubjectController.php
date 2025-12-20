@@ -2,68 +2,112 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ExamSubject;
 use Illuminate\Http\Request;
-use App\Http\Resources\ExamSubjectResource;
+use App\Models\ExamSubject;
+use App\Models\AnswerKey;
 
 class ExamSubjectController extends Controller
 {
-    /**
-     * List all exam subjects
-     */
+    // ✅ GET all exam subjects
     public function index()
     {
-        $examSubjects = ExamSubject::with(['exam', 'subject'])->get();
-        return ExamSubjectResource::collection($examSubjects);
+        $subjects = ExamSubject::with(['exam', 'subject'])->get();
+        return response()->json($subjects);
     }
 
-    /**
-     * Store a new exam subject
-     */
+    // ✅ CREATE exam subject and generate answer keys automatically
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'exam_id'     => 'required|exists:exams,id',
-            'subject_id'  => 'required|exists:subjects,id',
+            'exam_id' => 'required|exists:exams,id',
+            'subject_id' => 'required|exists:subjects,id',
             'start_number' => 'required|integer|min:1',
-            'end_number'  => 'required|integer|min:1|gte:start_number',
+            'end_number' => 'required|integer|gte:start_number',
         ]);
 
-        $validated['total_items'] = $validated['end_number'] - $validated['start_number'] + 1;
+        $examSubject = ExamSubject::create([
+            'exam_id' => $validated['exam_id'],
+            'subject_id' => $validated['subject_id'],
+            'start_number' => $validated['start_number'],
+            'end_number' => $validated['end_number'],
+        ]);
 
-        $examSubject = ExamSubject::create($validated);
+        // ✅ Automatically generate answer keys after creating exam subject
+        $this->generateAnswerKeys($examSubject);
 
-        return response()->json($examSubject, 201);
+        $examSubject->load(['exam', 'subject']);
+
+        return response()->json([
+            'message' => 'Exam subject created and answer keys generated successfully',
+            'exam_subject' => $examSubject
+        ]);
     }
 
-    /**
-     * Update an exam subject
-     */
-    public function update(Request $request, $id)
+    // ✅ UPDATE exam subject
+    public function update(Request $request, ExamSubject $examSubject)
     {
         $validated = $request->validate([
-            'exam_id'     => 'required|exists:exams,id',
-            'subject_id'  => 'required|exists:subjects,id',
             'start_number' => 'required|integer|min:1',
-            'end_number'  => 'required|integer|min:1|gte:start_number',
+            'end_number' => 'required|integer|gte:start_number',
         ]);
 
-        $validated['total_items'] = $validated['end_number'] - $validated['start_number'] + 1;
-
-        $examSubject = ExamSubject::findOrFail($id);
         $examSubject->update($validated);
 
-        return response()->json($examSubject);
+        // Regenerate answer keys if range changes
+        $this->generateAnswerKeys($examSubject);
+
+        return response()->json([
+            'message' => 'Exam subject updated and answer keys regenerated successfully',
+            'exam_subject' => $examSubject
+        ]);
     }
 
-    /**
-     * Delete an exam subject
-     */
-    public function destroy($id)
+    // ✅ DELETE exam subject
+    public function destroy(ExamSubject $examSubject)
     {
-        $examSubject = ExamSubject::findOrFail($id);
         $examSubject->delete();
 
-        return response()->json(['message' => 'Deleted successfully']);
+        return response()->json([
+            'message' => 'Exam subject deleted successfully'
+        ]);
+    }
+
+    // ✅ HELPER: generate answer keys
+    private function generateAnswerKeys(ExamSubject $examSubject)
+    {
+        $exam = $examSubject->exam;
+
+        if (!$exam->detected_answers) {
+            return; // no detected answers available
+        }
+
+        // Decode JSON string into associative array
+        $answers = json_decode($exam->detected_answers, true);
+
+        $start = $examSubject->start_number;
+        $end = $examSubject->end_number;
+
+        // Delete keys outside the range
+        AnswerKey::where('exam_subject_id', $examSubject->id)
+            ->where(function ($query) use ($start, $end) {
+                $query->where('question_number', '<', $start)
+                    ->orWhere('question_number', '>', $end);
+            })
+            ->delete();
+
+        // Insert/update keys within the range
+        for ($q = $start; $q <= $end; $q++) {
+            AnswerKey::updateOrCreate(
+                [
+                    'exam_subject_id' => $examSubject->id,
+                    'question_number' => $q,
+                ],
+                [
+                    'correct_answer' => isset($answers[(string)$q])
+                        ? strtoupper($answers[(string)$q])
+                        : null
+                ]
+            );
+        }
     }
 }

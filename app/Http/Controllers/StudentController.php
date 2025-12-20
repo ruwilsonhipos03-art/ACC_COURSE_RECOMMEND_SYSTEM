@@ -99,4 +99,28 @@ class StudentController extends Controller
             ], 201);
         });
     }
+    // StudentController.php
+
+    // public function dashboard(Request $request)
+    // {
+    //     $user = $request->user(); // Get authenticated student
+    //     $student = $user->student; // Assuming User hasOne Student relationship
+
+    //     // Example stats – adjust based on your DB structure
+    //     $examsTaken = DB::table('student_exam_schedules')
+    //         ->where('student_id', $student->id)
+    //         ->count();
+
+    //     $averageScore = DB::table('student_exam_schedules')
+    //         ->where('student_id', $student->id)
+    //         ->avg('score'); // Make sure your table has 'score'
+
+    //     $recommendation = $student->program_recommendation ?? null; // If stored on student
+
+    //     return response()->json([
+    //         'exams' => $examsTaken,
+    //         'averageScore' => $averageScore ? round($averageScore, 2) : 0,
+    //         'recommendation' => $recommendation,
+    //     ]);
+    // }
 }

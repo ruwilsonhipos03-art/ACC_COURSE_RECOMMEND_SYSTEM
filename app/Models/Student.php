@@ -25,4 +25,8 @@ class Student extends Model
     {
         return $this->hasMany(StudentExamSchedule::class);
     }
+    public function answerSheets()
+    {
+        return $this->hasMany(AnswerSheet::class);
+    }
 }

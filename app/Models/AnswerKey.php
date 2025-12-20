@@ -13,13 +13,13 @@ class AnswerKey extends Model
     use HasFactory;
 
     protected $fillable = [
-        'exam_id',
+        'exam_subject_id',
         'question_number',
         'correct_answer',
     ];
 
-    public function exam()
+    public function examSubject()
     {
-        return $this->belongsTo(Exam::class);
+        return $this->belongsTo(ExamSubject::class);
     }
 }

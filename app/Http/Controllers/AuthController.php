@@ -17,7 +17,7 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        // Try login with Username + password
+        // Try login with username + password
         if (!Auth::attempt($request->only('username', 'password'))) {
             return response()->json([
                 'message' => 'Invalid Username or password.'
@@ -29,13 +29,25 @@ class AuthController extends Controller
         // Create token (Laravel Sanctum)
         $token = $user->createToken('auth_token')->plainTextToken;
 
+        // Prepare user response
+        $userData = [
+            'id'       => $user->id,
+            'username' => $user->username,
+            'role'     => $user->role,
+        ];
+
+        // If student, include student info
+        if ($user->role === 'student' && $user->student) {
+            $userData['student'] = [
+                'id'             => $user->student->id,
+                'student_number' => $user->student->student_number,
+                'full_name'      => $user->student->full_name,
+            ];
+        }
+
         return response()->json([
             'token' => $token,
-            'user' => [
-                'id'       => $user->id,
-                'username' => $user->username,
-                'role'     => $user->role, // 👈 important
-            ]
+            'user'  => $userData
         ]);
     }
 

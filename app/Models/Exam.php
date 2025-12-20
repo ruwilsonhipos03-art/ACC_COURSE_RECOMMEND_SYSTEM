@@ -15,10 +15,15 @@ class Exam extends Model
         'program_id',
         'image_path',
         'debug_file_path',
+        'detected_answers',
     ];
 
     // ✅ No computed or appended attributes
     protected $hidden = []; // optional, but keeps output clean
+
+    protected $casts = [
+        'detected_answers' => 'array',
+    ];
 
     public function program()
     {

@@ -189,7 +189,7 @@
                 <label>Extension:</label> <input type="text" name="extension">
             </div>
             <div class="info-row">
-                <label>Date:</label> <input type="text" name="date" value="{{ now()->format('Y-m-d') }}">
+                <label>Date:</label> <input type="text" name="date">
             </div>
         </div>
 
